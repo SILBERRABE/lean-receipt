@@ -108,7 +108,39 @@ theorem recurrence (k : Nat) :
     Nat.mul_left_comm (4^k) 96]
   omega
 
+-- Coefficients of A start at degree one. In particular, the empty grid
+-- contributes nothing to the series even though count 0 = 1.
+def coefficient : Nat → Int
+  | 0 => 0
+  | n+1 => ↑(count (n+1))
+
+def shifted (f : Nat → Int) : Nat → Int
+  | 0 => 0
+  | i+1 => f i
+
+-- Multiplication by x is a shift with zero padding.
+def denominatorTimes (f : Nat → Int) (i : Nat) : Int :=
+  f i - 8 * shifted f i + 16 * shifted (shifted f) i
+
+def numerator : Nat → Int
+  | 1 => 9
+  | 2 => -12
+  | _ => 0
+
+theorem generatingCoefficients (i : Nat) :
+    denominatorTimes coefficient i = numerator i := by
+  obtain ⟨h1, h2⟩ := initials
+  match i with
+  | 0 => rfl
+  | 1 => simp only [denominatorTimes, shifted, coefficient, numerator, h1]; decide
+  | 2 => simp only [denominatorTimes, shifted, coefficient, numerator, h1, h2]; decide
+  | k+3 =>
+    have h := recurrence k
+    change (↑(count (k+3)) : Int) - 8 * ↑(count (k+2)) + 16 * ↑(count (k+1)) = 0
+    omega
+
 end A268965
 
 #print axioms A268965.positiveRows
 #print axioms A268965.recurrence
+#print axioms A268965.generatingCoefficients

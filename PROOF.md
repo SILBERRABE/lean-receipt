@@ -34,8 +34,9 @@ Adding yields $a(n)=4^{n-1}(6n+3)$ for $n\ge 1$.
 | `positiveRows` | The conjectured formula for every positive height |
 | `initials` | $a(1)=9$ and $a(2)=60$ |
 | `recurrence` | $a(k+3)+16a(k+1)=8a(k+2)$ for $k\ge 0$ |
+| `generatingCoefficients` | Every coefficient of $(1-4x)^2 A(x)$ agrees with $9x-12x^2$ |
 
-The last two results also give the generating function by matching coefficients. For $A(x)=\sum_{n\ge1}a(n)x^n$, multiplication by $(1-4x)^2$ leaves $9x-12x^2$. This final power-series interpretation is on paper. The initial values and coefficient identities are machine checked.
+For $A(x)=\sum_{n\ge1}a(n)x^n$, multiplication by $x$ shifts the coefficient sequence and inserts a zero at the front. The new theorem uses integer coefficients and two shifts to verify the product with $1-8x+16x^2$. The empty grid has count one, but the series starts in degree one. A separate zero constant term prevents an off-by-one error. Lean checks the coefficient identity for all degrees. Interpreting it as division by $(1-4x)^2$ is the usual formal power series argument.
 
 ## Independent check
 

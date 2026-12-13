@@ -186,10 +186,19 @@ theorem demo : True := True.intro"""
     def test_oeis(self):
         result = check(HERE / "A268965.lean", json.loads((HERE / "contracts.json").read_text(encoding="utf8")))
         self.assertTrue(result["ok"], result)
-        self.assertEqual(len(result["declarations"]), 3)
+        self.assertEqual(set(result["declarations"]), {
+            "A268965.positiveRows", "A268965.initials",
+            "A268965.recurrence", "A268965.generatingCoefficients",
+        })
 
 
 class ModelTests(unittest.TestCase):
+    def test_series_starts_at_degree_one(self):
+        a = [0] + [4**(n-1) * (6*n+3) for n in range(1, 101)]
+        product = [sum(a[i-j] * factor for j, factor in enumerate((1, -8, 16)) if j <= i)
+                   for i in range(len(a))]
+        self.assertEqual(product, [0, 9, -12] + [0] * 98)
+
     def test_grid_against_formula(self):
         # Independent row/column enumeration. No assumptions about transition counts.
         pairs = list(itertools.product(range(3), repeat=2))
