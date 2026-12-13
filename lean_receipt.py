@@ -1,0 +1,159 @@
+"""Run Lean once, check pinned propositions, and report transitive axiom use."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+STANDARD = {"propext", "Classical.choice", "Quot.sound"}
+NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_']*(?:\.[A-Za-z_][A-Za-z0-9_']*)*")
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def parse_axioms(name: str, message: str) -> list[str]:
+    if message == f"'{name}' does not depend on any axioms":
+        return []
+    match = re.fullmatch(rf"'{re.escape(name)}' depends on axioms:\s*\[([^\]]+)\]",
+                         message, re.DOTALL)
+    if not match:
+        raise ValueError(f"unexpected axiom response for {name}: {message[:160]}")
+    return sorted(s.strip() for s in match[1].split(","))
+
+
+def instrument(source: str, claims: dict[str, str | None]):
+    if not isinstance(claims, dict) or not claims:
+        raise ValueError("provide at least one declaration")
+    lines = source.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    probes = {}
+    for name, claim in claims.items():
+        if not NAME.fullmatch(name):
+            raise ValueError(f"expected a simple qualified Lean name, got {name!r}")
+        if claim is not None:
+            if not isinstance(claim, str) or not claim.strip() or "\n" in claim or "\r" in claim:
+                raise ValueError(f"{name}: expected a one-line Lean proposition")
+            # Infer the target without giving Lean an expected type. An
+            # assignment directly to the requested claim can insert a Coe.
+            actual = f"((fun {{P : Prop}} (_ : P) => P) (@{name}))"
+            lines.append(f"example : @Eq Prop {actual} (show Prop from ({claim})) := rfl")
+        lines.append(f"#check @{name}")
+        probes[name] = len(lines)
+        lines.append(f"#print axioms {name}")
+    return ("\n".join(lines) + "\n").encode(), probes
+
+
+def messages(output: bytes):
+    # A literal U+2028 in a JSON string is legal and must stay in the record.
+    for line in output.decode().split("\n"):
+        if not line.strip():
+            continue
+        try:
+            msg = json.loads(line)
+            if (not isinstance(msg, dict) or not isinstance(msg.get("data"), str)
+                    or msg.get("severity") not in ("information", "error", "warning")
+                    or not isinstance(msg.get("pos"), dict)
+                    or not isinstance(msg["pos"].get("line"), int)):
+                raise ValueError
+        except ValueError:
+            raise ValueError(f"unrecognized Lean output: {line[:160]}") from None
+        yield msg
+
+
+def inspect_output(output, probes, allowed):
+    info, issues, warnings, results = {}, [], [], {}
+    for msg in messages(output):
+        line, data = msg["pos"]["line"], msg["data"].strip()
+        if msg["severity"] == "information":
+            info.setdefault(line, []).append(data)
+        elif msg["severity"] == "error" or "uses 'sorry'" in data:
+            issues.append(f"line {line}: {data}")
+        else:
+            warnings.append(f"line {line}: {data}")
+    for name, line in probes.items():
+        if len(info.get(line, [])) != 1 or len(info.get(line + 1, [])) != 1:
+            issues.append(f"{name}: missing or ambiguous Lean response")
+            continue
+        try:
+            deps = parse_axioms(name, info[line + 1][0])
+        except ValueError as exc:
+            issues.append(str(exc))
+            continue
+        results[name] = {"type": info[line][0], "axioms": deps}
+        extra = sorted(set(deps) - allowed)
+        if extra:
+            issues.append(f"{name}: disallowed axioms: {', '.join(extra)}")
+    return results, issues, warnings
+
+
+def check(path, claims, lean="lean", timeout=60, strict=False):
+    original = Path(path).read_bytes()
+    program, probes = instrument(original.decode("utf-8-sig"), claims)
+    version = subprocess.run([lean, "--version"], capture_output=True, timeout=timeout,
+                             check=True).stdout.decode().strip()
+    run = subprocess.run([lean, "--json", "--stdin"], input=program,
+                         capture_output=True, timeout=timeout)
+    allowed = set() if strict else STANDARD
+    results, issues, warnings = inspect_output(run.stdout, probes, allowed)
+    if run.returncode:
+        issues.append(f"Lean exited with status {run.returncode}")
+    if run.stderr.strip():
+        issues.append(run.stderr.decode(errors="replace").strip())
+    return {"ok": not issues, "lean": version, "source_sha256": digest(original),
+            "checked_input_sha256": digest(program), "allowed_axioms": sorted(allowed),
+            "claims": claims, "declarations": results, "issues": issues, "warnings": warnings}
+
+
+def unique_claims(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result or not isinstance(value, str):
+            raise ValueError(f"duplicate name or non-string contract: {key}")
+        result[key] = value
+    return result
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("file", type=Path)
+    parser.add_argument("names", nargs="*", help="qualified names for an axiom-only check")
+    parser.add_argument("--contracts", type=Path, help="JSON object mapping names to expected propositions")
+    parser.add_argument("--strict", action="store_true", help="require zero axioms")
+    parser.add_argument("--json", action="store_true", help="emit a machine-readable receipt")
+    parser.add_argument("--lean", default="lean", help="path to the Lean executable")
+    parser.add_argument("--timeout", type=int, default=60, help="seconds per Lean invocation")
+    args = parser.parse_args(argv)
+    if bool(args.contracts) == bool(args.names) or args.timeout < 1:
+        parser.error("supply either names or --contracts and use a positive timeout")
+    try:
+        claims = (json.loads(args.contracts.read_text(encoding="utf-8-sig"),
+                             object_pairs_hook=unique_claims)
+                  if args.contracts else dict.fromkeys(args.names))
+        result = check(args.file, claims, args.lean, args.timeout, args.strict)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        failure = {"ok": False, "error": str(exc)}
+        print(json.dumps(failure) if args.json else f"ERROR {exc}", file=sys.stderr if not args.json else sys.stdout)
+        return 2
+    if args.json:
+        print(json.dumps(result, indent=2))
+    else:
+        print(result["lean"])
+        for name, item in result["declarations"].items():
+            print(item["type"])
+            print("  axioms:", ", ".join(item["axioms"]) or "none")
+        for item in result["warnings"]:
+            print("WARN", item)
+        for issue in result["issues"]:
+            print("FAIL", issue)
+        print("PASS" if result["ok"] else "REJECT", result["source_sha256"])
+    return 0 if result["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    raise SystemExit(main())

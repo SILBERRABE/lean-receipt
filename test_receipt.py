@@ -1,0 +1,117 @@
+import itertools
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from lean_receipt import check, inspect_output, instrument, messages, parse_axioms, unique_claims
+
+HERE = Path(__file__).resolve().parent
+
+
+class ParsingTests(unittest.TestCase):
+    def test_unrecognized_responses(self):
+        with self.assertRaises(ValueError):
+            parse_axioms("demo", "'other' does not depend on any axioms")
+        with self.assertRaises(ValueError):
+            list(messages(b"bogus"))
+        with self.assertRaises(ValueError):
+            list(messages(b"{}"))
+
+    def test_line_endings(self):
+        a = instrument("-- a\r\n-- b", {"Ns.t": None})
+        b = instrument("-- a\n-- b", {"Ns.t": None})
+        self.assertEqual(a, b)
+        self.assertEqual(a[1], {"Ns.t": 3})
+
+    def test_missing_response(self):
+        _, issues, _ = inspect_output(b"", {"test": 22}, set())
+        self.assertTrue(issues)
+
+    def test_input_validation(self):
+        for claims in ({}, {"x": ""}, {"x": "True\n#check False"}, {"x\ny": None}):
+            with self.assertRaises(ValueError):
+                instrument("", claims)
+        with self.assertRaises(ValueError):
+            json.loads('{"x":"True","x":"False"}', object_pairs_hook=unique_claims)
+
+
+class IntegrationTests(unittest.TestCase):
+    def proof(self, code, name="demo", claim=None, strict=False):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "Demo.lean"
+            path.write_text(code, encoding="utf-8")
+            result = check(path, {name: claim}, strict=strict)
+            self.assertEqual(path.read_text(encoding="utf-8"), code)
+            return result
+
+    def test_no_axioms(self):
+        result = self.proof("theorem demo : True := True.intro", claim="True", strict=True)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["declarations"]["demo"]["axioms"], [])
+
+    def test_sorry_dependency(self):
+        result = self.proof("theorem hole : False := by sorry\ntheorem demo : False := hole")
+        self.assertFalse(result["ok"])
+        self.assertIn("sorryAx", result["declarations"]["demo"]["axioms"])
+
+    def test_unrelated_hole(self):
+        self.assertFalse(self.proof("theorem hole : False := by sorry\ntheorem demo : True := trivial")["ok"])
+
+    def test_extra_axiom(self):
+        result = self.proof("axiom magic : False\ntheorem demo : False := magic")
+        self.assertFalse(result["ok"])
+        self.assertIn("magic", result["declarations"]["demo"]["axioms"])
+
+    def test_weaker_statement(self):
+        result = self.proof("theorem demo (h : False) : False := h", claim="False")
+        self.assertFalse(result["ok"])
+        self.assertTrue(any("mismatch" in issue for issue in result["issues"]))
+
+    def test_coercion_cannot_change_the_claim(self):
+        code = """axiom unjustified : False
+instance : Coe True False := ⟨fun _ => unjustified⟩
+theorem demo : True := True.intro"""
+        result = self.proof(code, claim="False")
+        self.assertFalse(result["ok"], result)
+        self.assertEqual(result["declarations"]["demo"]["axioms"], [])
+        self.assertTrue(any("mismatch" in issue for issue in result["issues"]))
+
+    def test_harmless_coercion_does_not_hide_a_different_type(self):
+        code = """instance : Coe True (1 = 1) := ⟨fun _ => rfl⟩
+theorem demo : True := True.intro"""
+        self.assertFalse(self.proof(code, claim="1 = 1")["ok"])
+
+    def test_definitionally_equal_statements(self):
+        result = self.proof("theorem demo : 1 + 1 = 2 := rfl", claim="2 = 2")
+        self.assertTrue(result["ok"], result)
+
+    def test_unicode_line_separator_in_diagnostic(self):
+        result = self.proof('#eval "x\u2028y"\ntheorem demo : True := True.intro', claim="True")
+        self.assertTrue(result["ok"], result)
+
+    def test_bad_identifier(self):
+        self.assertFalse(self.proof("theorem another : True := trivial")["ok"])
+
+    def test_oeis(self):
+        result = check(HERE / "A268965.lean", json.loads((HERE / "contracts.json").read_text(encoding="utf8")))
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(len(result["declarations"]), 3)
+
+
+class ModelTests(unittest.TestCase):
+    def test_grid_against_formula(self):
+        # Independent row/column enumeration. No assumptions about transition counts.
+        pairs = list(itertools.product(range(3), repeat=2))
+        for n, expected in enumerate([9, 60, 336, 1728, 8448], start=1):
+            accepted = 0
+            for grid in itertools.product(pairs, repeat=n):
+                horizontal = sum(l + r == 2 for l, r in grid)
+                diagonal = sum(grid[i][1] + grid[i+1][0] == 2 for i in range(n-1))
+                accepted += (horizontal + diagonal <= 1)
+            self.assertEqual(accepted, expected)
+            self.assertEqual(accepted, 4**(n-1) * (6*n+3))
+
+
+if __name__ == "__main__":
+    unittest.main()

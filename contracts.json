@@ -1,0 +1,5 @@
+{
+  "A268965.positiveRows": "∀ n : Nat, 0 < n → A268965.count n = 4^(n-1) * (6*n+3)",
+  "A268965.initials": "A268965.count 1 = 9 ∧ A268965.count 2 = 60",
+  "A268965.recurrence": "∀ k : Nat, A268965.count (k+3) + 16 * A268965.count (k+1) = 8 * A268965.count (k+2)"
+}
