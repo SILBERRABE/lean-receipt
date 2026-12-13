@@ -10,6 +10,8 @@ A proof patch can compile after someone adds a premise to the theorem. A text se
 
 Use Python 3.10+ and [Lean 4 via elan](https://lean-lang.org/install/). The included `lean-toolchain` selects Lean 4.8.0. There are no Python packages or Mathlib downloads.
 
+Run `python verify.py` for a full release check. It also verifies that the strict zero-axiom policy rejects this example for the expected reason. To run individual checks, use the commands below.
+
 ```sh
 lean A268965.lean
 python lean_receipt.py A268965.lean --contracts contracts.json
@@ -77,4 +79,4 @@ Review definitions, imports and the contract together. The same proposition text
 
 ## Contributing
 
-Include the Lean version, a minimal trusted example and its expected result with parser changes. Add a failing regression test before adapting the diagnostic format. Licensed under [MIT](LICENSE).
+See the [review and release checklist](CONTRIBUTING.md) and [change log](CHANGELOG.md). Licensed under [MIT](LICENSE).
