@@ -1,5 +1,7 @@
 import itertools
 import json
+import subprocess
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -34,6 +36,29 @@ class ParsingTests(unittest.TestCase):
                 instrument("", claims)
         with self.assertRaises(ValueError):
             json.loads('{"x":"True","x":"False"}', object_pairs_hook=unique_claims)
+
+
+class CommandTests(unittest.TestCase):
+    def invoke(self, *args):
+        return subprocess.run([sys.executable, "-B", str(HERE / "lean_receipt.py"), *args],
+                              capture_output=True)
+
+    def test_json_argument_errors(self):
+        for args in ([], ["X.lean"], ["X.lean", "x", "--timeout", "0"],
+                     ["X.lean", "x", "--timeout", "nan"], ["--unknown"]):
+            with self.subTest(args=args):
+                result = self.invoke(*args, "--json")
+                self.assertEqual(result.returncode, 2)
+                self.assertFalse(result.stderr)
+                data = json.loads(result.stdout)
+                self.assertIs(data["ok"], False)
+                self.assertTrue(data["error"])
+
+    def test_plain_usage_stays_on_stderr(self):
+        result = self.invoke("Demo.lean")
+        self.assertEqual(result.returncode, 2)
+        self.assertFalse(result.stdout)
+        self.assertIn(b"usage:", result.stderr)
 
 
 class IntegrationTests(unittest.TestCase):

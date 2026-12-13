@@ -118,8 +118,22 @@ def unique_claims(pairs):
     return result
 
 
+class ReceiptParser(argparse.ArgumentParser):
+    """Keep the JSON channel readable even if parsing fails before dispatch."""
+    json_errors = False
+
+    def error(self, message):
+        if self.json_errors:
+            print(json.dumps({"ok": False, "error": message}))
+            self.exit(2)
+        super().error(message)
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    argv = list(sys.argv[1:] if argv is None else argv)
+    parser = ReceiptParser(description=__doc__, allow_abbrev=False)
+    options = argv[:argv.index("--")] if "--" in argv else argv
+    parser.json_errors = "--json" in options
     parser.add_argument("file", type=Path)
     parser.add_argument("names", nargs="*", help="qualified names for an axiom-only check")
     parser.add_argument("--contracts", type=Path, help="JSON object mapping names to expected propositions")
@@ -128,8 +142,10 @@ def main(argv=None):
     parser.add_argument("--lean", default="lean", help="path to the Lean executable")
     parser.add_argument("--timeout", type=int, default=60, help="seconds per Lean invocation")
     args = parser.parse_args(argv)
-    if bool(args.contracts) == bool(args.names) or args.timeout < 1:
-        parser.error("supply either names or --contracts and use a positive timeout")
+    if args.timeout < 1:
+        parser.error("--timeout must be a positive integer")
+    if bool(args.contracts) == bool(args.names):
+        parser.error("supply declarations or --contracts, exclusively")
     try:
         claims = (json.loads(args.contracts.read_text(encoding="utf-8-sig"),
                              object_pairs_hook=unique_claims)
