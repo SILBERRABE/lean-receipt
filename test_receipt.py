@@ -6,7 +6,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from lean_receipt import check, inspect_output, instrument, messages, parse_axioms, unique_claims
+from lean_receipt import (check, compare, inspect_output, instrument, messages,
+                          parse_axioms, reject_duplicates, unique_claims)
 
 HERE = Path(__file__).resolve().parent
 
@@ -43,6 +44,39 @@ class ParsingTests(unittest.TestCase):
                 instrument("", {name: "True"})
 
 
+class BaselineTests(unittest.TestCase):
+    @staticmethod
+    def sample():
+        return {"ok": True, "claims": {"demo": "True"},
+                "declarations": {"demo": {"type": "demo : True", "axioms": []}}}
+
+    def test_new_standard_dependency_needs_review(self):
+        current = self.sample()
+        current["declarations"]["demo"]["axioms"].append("propext")
+        self.assertIn("newly required axioms", compare(current, self.sample())[0])
+        self.assertEqual(compare(self.sample(), current), [])
+
+    def test_drop_or_rewrite_claim(self):
+        current = self.sample()
+        current["claims"]["demo"] = None
+        self.assertIn("contract changed", compare(current, self.sample())[0])
+        current["claims"].clear()
+        self.assertIn("removed", compare(current, self.sample())[0])
+
+    def test_type_drift(self):
+        current = self.sample()
+        current["declarations"]["demo"]["type"] = "demo : False → True"
+        self.assertIn("type changed", compare(current, self.sample())[0])
+
+    def test_invalid_baselines(self):
+        for invalid in (None, [], {"ok": True}, {"ok": False}, {"ok": 1},
+                        {"ok": True, "claims": {"demo": None}, "declarations": {"demo": {}}}):
+            with self.assertRaises(ValueError):
+                compare(self.sample(), invalid)
+        with self.assertRaises(ValueError):
+            json.loads('{"ok":true,"ok":false}', object_pairs_hook=reject_duplicates)
+
+
 class CommandTests(unittest.TestCase):
     def invoke(self, *args):
         return subprocess.run([sys.executable, "-B", str(HERE / "lean_receipt.py"), *args],
@@ -64,6 +98,22 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertFalse(result.stdout)
         self.assertIn(b"usage:", result.stderr)
+
+    def test_cli_baseline_roundtrip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, old = Path(tmp) / "Proof.lean", Path(tmp) / "old.json"
+            src.write_text("theorem demo : True := True.intro", encoding="utf-8")
+            initial = self.invoke(src, "demo", "--json")
+            self.assertEqual(initial.returncode, 0)
+            old.write_bytes(initial.stdout)
+            src.write_text("theorem demo : True := by trivial", encoding="utf-8")
+            same = self.invoke(src, "demo", "--json", "--baseline", old)
+            self.assertEqual(same.returncode, 0, same.stdout)
+            self.assertIn("baseline_sha256", json.loads(same.stdout))
+            src.write_text("theorem demo (_ : False) : True := trivial", encoding="utf-8")
+            changed = self.invoke(src, "demo", "--json", "--baseline", old)
+            self.assertEqual(changed.returncode, 1)
+            self.assertIn("type changed", json.loads(changed.stdout)["issues"][0])
 
 
 class IntegrationTests(unittest.TestCase):

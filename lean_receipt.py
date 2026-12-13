@@ -123,6 +123,49 @@ def unique_claims(pairs):
     return result
 
 
+def reject_duplicates(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate field in baseline: {key}")
+        result[key] = value
+    return result
+
+
+def compare(current, baseline):
+    """Preserve reviewed obligations while allowing proof refactors."""
+    if not isinstance(baseline, dict) or baseline.get("ok") is not True:
+        raise ValueError("baseline must be a successful receipt")
+    claims = baseline.get("claims")
+    previous = baseline.get("declarations")
+    if (not isinstance(claims, dict) or not claims or not isinstance(previous, dict)
+            or set(previous) != set(claims)):
+        raise ValueError("incomplete baseline declarations")
+    changes = []
+    for name, old in previous.items():
+        claim = claims[name]
+        if (not isinstance(old, dict) or not isinstance(old.get("type"), str)
+                or not isinstance(old.get("axioms"), list)
+                or not all(isinstance(a, str) for a in old["axioms"])
+                or (claim is not None and not isinstance(claim, str))):
+            raise ValueError(f"invalid baseline record for {name}")
+        if name not in current["claims"]:
+            changes.append(f"{name}: removed from checks")
+            continue
+        if claim != current["claims"][name]:
+            changes.append(f"{name}: contract changed")
+        new = current["declarations"].get(name)
+        if new is None:
+            changes.append(f"{name}: missing checked declaration")
+            continue
+        if old["type"] != new["type"]:
+            changes.append(f"{name}: printed type changed")
+        added = sorted(set(new["axioms"]) - set(old["axioms"]))
+        if added:
+            changes.append(f"{name}: newly required axioms: {', '.join(added)}")
+    return changes
+
+
 class ReceiptParser(argparse.ArgumentParser):
     """Keep the JSON channel readable even if parsing fails before dispatch."""
     json_errors = False
@@ -142,6 +185,7 @@ def main(argv=None):
     parser.add_argument("file", type=Path)
     parser.add_argument("names", nargs="*", help="qualified names for an axiom-only check")
     parser.add_argument("--contracts", type=Path, help="JSON object mapping names to expected propositions")
+    parser.add_argument("--baseline", type=Path, help="reject regressions from a successful JSON receipt")
     parser.add_argument("--strict", action="store_true", help="require zero axioms")
     parser.add_argument("--json", action="store_true", help="emit a machine-readable receipt")
     parser.add_argument("--lean", default="lean", help="path to the Lean executable")
@@ -156,6 +200,12 @@ def main(argv=None):
                              object_pairs_hook=unique_claims)
                   if args.contracts else dict.fromkeys(args.names))
         result = check(args.file, claims, args.lean, args.timeout, args.strict)
+        if args.baseline:
+            data = args.baseline.read_bytes()
+            previous = json.loads(data.decode("utf-8-sig"), object_pairs_hook=reject_duplicates)
+            result["baseline_sha256"] = digest(data)
+            result["issues"].extend(compare(result, previous))
+            result["ok"] = not result["issues"]
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         failure = {"ok": False, "error": str(exc)}
         print(json.dumps(failure) if args.json else f"ERROR {exc}", file=sys.stderr if not args.json else sys.stdout)

@@ -44,11 +44,24 @@ The first command requires the stated type and zero axioms. Try changing the the
 | --- | --- |
 | `--contracts FILE` | Each fully qualified name maps to one line of Lean code expressing a proposition. |
 | `--strict` | Reject even the three allowed standard axioms. |
+| `--baseline FILE` | Compare the current checks against an earlier successful JSON receipt. |
 | `--json` | Include SHA-256 of the source bytes and of the generated checker input. |
 | `--lean PATH` | Select an installed Lean executable. |
 | `--timeout N` | Limit each compiler process to N seconds, default 60. |
 
 Exit status **0** means the policy passed. **1** means rejection, including compilation failure, missing responses, a reported `sorry` warning anywhere in the file, or an unexpected axiom in a checked declaration. **2** means input, tool, timeout or protocol error. With `--json`, even argument errors produce one object on stdout with `ok: false` and an `error` message.
+
+## Review a proof update
+
+Keep a reviewed receipt outside the change under test. This catches a missing theorem even when the patch also deletes its entry from the contract file.
+
+```sh
+python lean_receipt.py A268965.lean --contracts contracts.json --json > reviewed.json
+# After editing the proof
+python lean_receipt.py A268965.lean --contracts contracts.json --baseline reviewed.json
+```
+
+Each previous check must remain present with the same contract text and printed type. Adding an axiom fails even if it is on the standard allowlist. New declarations and smaller dependency sets are welcome. Use the same Lean version and pretty-print options on both sides. Renamed binders and formatting changes can trigger a review. The baseline records what was checked previously and must itself come from a trusted source.
 
 ## What the receipt covers
 
