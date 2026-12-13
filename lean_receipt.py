@@ -10,7 +10,9 @@ import subprocess
 import sys
 
 STANDARD = {"propext", "Classical.choice", "Quot.sound"}
-NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_']*(?:\.[A-Za-z_][A-Za-z0-9_']*)*")
+# Keep generated probes to simple dotted identifiers. Lean makes the final
+# decision about which letters and numeral suffixes its lexer accepts.
+SEGMENT = re.compile(r"[^\W\d][\w']*")
 
 
 def digest(data: bytes) -> str:
@@ -33,7 +35,10 @@ def instrument(source: str, claims: dict[str, str | None]):
     lines = source.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     probes = {}
     for name, claim in claims.items():
-        if not NAME.fullmatch(name):
+        if not isinstance(name, str) or not all(
+            SEGMENT.fullmatch(part) and (part[0] == "_" or part[0].isalpha())
+            for part in name.split(".")
+        ):
             raise ValueError(f"expected a simple qualified Lean name, got {name!r}")
         if claim is not None:
             if not isinstance(claim, str) or not claim.strip() or "\n" in claim or "\r" in claim:

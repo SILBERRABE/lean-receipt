@@ -37,6 +37,11 @@ class ParsingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             json.loads('{"x":"True","x":"False"}', object_pairs_hook=unique_claims)
 
+    def test_malformed_qualified_names(self):
+        for name in ("", "α..β", "₁proof", ".α", "α.", "α\u2028β", "a b", "a;#exit", 1):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                instrument("", {name: "True"})
+
 
 class CommandTests(unittest.TestCase):
     def invoke(self, *args):
@@ -74,6 +79,16 @@ class IntegrationTests(unittest.TestCase):
         result = self.proof("theorem demo : True := True.intro", claim="True", strict=True)
         self.assertTrue(result["ok"], result)
         self.assertEqual(result["declarations"]["demo"]["axioms"], [])
+
+    def test_unicode_qualified_contract(self):
+        code = "namespace Oracle\ntheorem α₁ : True := trivial\nend Oracle"
+        result = self.proof(code, "Oracle.α₁", "True", strict=True)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["declarations"]["Oracle.α₁"]["axioms"], [])
+
+    def test_subscript_and_prime(self):
+        result = self.proof("theorem proof₂' : True := trivial", "proof₂'")
+        self.assertTrue(result["ok"], result)
 
     def test_sorry_dependency(self):
         result = self.proof("theorem hole : False := by sorry\ntheorem demo : False := hole")

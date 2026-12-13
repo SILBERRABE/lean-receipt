@@ -54,7 +54,7 @@ Exit status **0** means the policy passed. **1** means rejection, including comp
 
 The tool infers the type of each named proof independently. It asks Lean to establish definitional equality with the contract by reflexivity. This prevents a coercion from silently converting a proof to a different statement. Equivalent expressions such as `1+1` and `2` can still agree.
 
-The checker appends an `example` for each contract, then `#check` and `#print axioms` in memory. It feeds the result to `lean --json --stdin` and matches diagnostics by line. It never edits the source. Use simple ASCII qualified names and close all namespaces before the check. Imported modules must already be available to Lean. In Lake projects run `lake env python lean_receipt.py …` from the project root.
+The checker appends an `example` for each contract, then `#check` and `#print axioms` in memory. It feeds the result to `lean --json --stdin` and matches diagnostics by line. It never edits the source. Use simple qualified names such as `Oracle.α₁` or `proof₂'`. Quoted identifiers are unsupported. Close all namespaces before the check. Imported modules must already be available to Lean. In Lake projects run `lake env python lean_receipt.py …` from the project root.
 
 Review definitions, imports and the contract together. The same proposition text can change meaning if a definition changes. The digest covers one source file, not its transitive imports or compiler. The report is unsigned and relies on honest compiler output. Lean source and contracts can execute code. Only use trusted inputs, or run them in isolation. This version is tested with Lean 4.8.0 and rejects unrecognized output.
 
