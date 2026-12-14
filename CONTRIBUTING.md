@@ -11,6 +11,10 @@ Open an [issue](https://github.com/SILBERRABE/lean-receipt/issues/new) with a sm
 3. Keep proof and contract edits easy to compare. Justify any changed hypothesis or definition. Save a receipt from the previous revision and use `--baseline` when the statement is intended to stay fixed.
 4. Run `python verify.py`. Check the diff for generated files and record visible changes in [CHANGELOG.md](CHANGELOG.md).
 
+## Check a CI failure
+
+The [verification workflow](.github/workflows/verify.yml) reads the release version from `lean-toolchain`. On an installation failure, check the pinned version and Linux release asset first. On a test failure, reproduce it with `python -B -m unittest -v`. Use `lean A268965.lean` for compiler diagnostics and `python verify.py` for the two policy checks. A maintainer can rerun the workflow from the Actions tab after resolving a transient failure.
+
 ## Release checklist
 
 Use the pinned toolchain. Run the verification command from a clean checkout, inspect the axiom lists and review the proof against its external source. Confirm the version notes match the reviewed commit before tagging a release. If a subsequent change fixes a false acceptance, explain which earlier results should be rechecked.

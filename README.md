@@ -10,7 +10,7 @@ A proof patch can compile after someone adds a premise to the theorem. A text se
 
 Use Python 3.10+ and [Lean 4 via elan](https://lean-lang.org/install/). The included `lean-toolchain` selects Lean 4.8.0. There are no Python packages or Mathlib downloads.
 
-Run `python verify.py` for a full release check. It also verifies that the strict zero-axiom policy rejects this example for the expected reason. To run individual checks, use the commands below.
+Run `python verify.py` for a full release check. It also verifies that the strict zero-axiom policy rejects this example for the expected reason. [GitHub Actions](https://github.com/SILBERRABE/lean-receipt/actions/workflows/verify.yml) runs the same check on changes to `main` and pull requests targeting it. To run individual checks, use the commands below.
 
 ```sh
 lean A268965.lean

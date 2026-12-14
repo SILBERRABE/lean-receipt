@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Run the full verification command on pushes to `main`, pull requests
+  targeting `main` and manual workflow dispatches using a read-only token.
 - Prove the zero-hit and one-hit formulas separately and check their sum.
   The example gains three contracts while retaining its four earlier ones.
 - Return exit code 2 for out-of-range timeouts, including valid JSON in

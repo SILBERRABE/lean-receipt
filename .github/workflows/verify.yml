@@ -1,0 +1,39 @@
+name: Verify Lean Receipt
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the proposed revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Lean in the temporary runner directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          toolchain=$(tr -d '\r' < lean-toolchain)
+          [[ "$toolchain" =~ ^leanprover/lean4:v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || {
+            echo "Expected a pinned Lean 4 release in lean-toolchain" >&2
+            exit 1
+          }
+          version=${BASH_REMATCH[1]}
+          archive="lean-$version-linux.tar.zst"
+          curl --fail --location --retry 3 --silent --show-error \
+            "https://github.com/leanprover/lean4/releases/download/v$version/$archive" \
+            --output "$RUNNER_TEMP/$archive"
+          tar --zstd -xf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/lean-$version-linux/bin" >> "$GITHUB_PATH"
+      - name: Check proofs, run regression tests and exercise both axiom policies
+        run: python3 -B verify.py
