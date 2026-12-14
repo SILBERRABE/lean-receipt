@@ -132,23 +132,39 @@ def reject_duplicates(pairs):
     return result
 
 
-def compare(current, baseline):
-    """Preserve reviewed obligations while allowing proof refactors."""
-    if not isinstance(baseline, dict) or baseline.get("ok") is not True:
+def validate_baseline(baseline):
+    """Check that the receipt is internally consistent before using its policy."""
+    if (not isinstance(baseline, dict) or baseline.get("ok") is not True
+            or baseline.get("issues") != []):
         raise ValueError("baseline must be a successful receipt")
+    allowed = baseline.get("allowed_axioms")
+    if (not isinstance(allowed, list) or not all(isinstance(a, str) for a in allowed)
+            or len(allowed) != len(set(allowed)) or not set(allowed) <= STANDARD):
+        raise ValueError("invalid baseline axiom policy")
     claims = baseline.get("claims")
     previous = baseline.get("declarations")
     if (not isinstance(claims, dict) or not claims or not isinstance(previous, dict)
             or set(previous) != set(claims)):
         raise ValueError("incomplete baseline declarations")
-    changes = []
+    try:
+        instrument("", claims)
+    except ValueError as exc:
+        raise ValueError(f"invalid baseline claims: {exc}") from exc
     for name, old in previous.items():
-        claim = claims[name]
         if (not isinstance(old, dict) or not isinstance(old.get("type"), str)
+                or not old["type"].strip()
                 or not isinstance(old.get("axioms"), list)
-                or not all(isinstance(a, str) for a in old["axioms"])
-                or (claim is not None and not isinstance(claim, str))):
+                or not all(a in allowed for a in old["axioms"])
+                or len(old["axioms"]) != len(set(old["axioms"]))):
             raise ValueError(f"invalid baseline record for {name}")
+
+
+def compare(current, baseline):
+    """Preserve reviewed obligations while allowing proof refactors."""
+    validate_baseline(baseline)
+    changes = []
+    for name, old in baseline["declarations"].items():
+        claim = baseline["claims"][name]
         if name not in current["claims"]:
             changes.append(f"{name}: removed from checks")
             continue
@@ -199,10 +215,12 @@ def main(argv=None):
         claims = (json.loads(args.contracts.read_text(encoding="utf-8-sig"),
                              object_pairs_hook=unique_claims)
                   if args.contracts else dict.fromkeys(args.names))
-        result = check(args.file, claims, args.lean, args.timeout, args.strict)
         if args.baseline:
             data = args.baseline.read_bytes()
             previous = json.loads(data.decode("utf-8-sig"), object_pairs_hook=reject_duplicates)
+            validate_baseline(previous)
+        result = check(args.file, claims, args.lean, args.timeout, args.strict)
+        if args.baseline:
             result["baseline_sha256"] = digest(data)
             result["issues"].extend(compare(result, previous))
             result["ok"] = not result["issues"]

@@ -55,7 +55,7 @@ Exit status **0** means the policy passed. **1** means rejection, including comp
 
 ## Review a proof update
 
-Keep a reviewed receipt outside the change under test. This catches a missing theorem even when the patch also deletes its entry from the contract file.
+Keep a reviewed receipt outside the change under test. This catches a missing theorem even when the patch also deletes its entry from the contract file. A baseline must have an empty `issues` list, a valid axiom policy and matching declarations with dependencies permitted by that policy. Inconsistent receipts stop the check before Lean runs.
 
 ```sh
 python lean_receipt.py A268965.lean --contracts contracts.json --json > reviewed.json

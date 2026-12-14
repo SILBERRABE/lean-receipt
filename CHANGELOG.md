@@ -1,5 +1,11 @@
 # Change log
 
+## Unreleased
+
+- Reject inconsistent success receipts before invoking Lean. Older checks
+  could accept a baseline with recorded failures or axioms outside its own
+  policy. Regenerate any edited or incomplete baseline from reviewed source.
+
 ## 0.1.0 · 2026-12-14
 
 The first public version checks Lean proofs against reviewed propositions. It includes an independent proof of the closed form and recurrence for [OEIS A268965](https://oeis.org/A268965). The initial tests cover coercions, added premises, hidden axioms and invalid output.

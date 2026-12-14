@@ -47,7 +47,8 @@ class ParsingTests(unittest.TestCase):
 class BaselineTests(unittest.TestCase):
     @staticmethod
     def sample():
-        return {"ok": True, "claims": {"demo": "True"},
+        return {"ok": True, "issues": [], "allowed_axioms": ["propext", "Classical.choice", "Quot.sound"],
+                "claims": {"demo": "True"},
                 "declarations": {"demo": {"type": "demo : True", "axioms": []}}}
 
     def test_new_standard_dependency_needs_review(self):
@@ -76,6 +77,17 @@ class BaselineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             json.loads('{"ok":true,"ok":false}', object_pairs_hook=reject_duplicates)
 
+    def test_inconsistent_success_receipts(self):
+        broken = self.sample()
+        broken["declarations"]["demo"]["axioms"] = ["sorryAx"]
+        duplicate = self.sample()
+        duplicate["declarations"]["demo"]["axioms"] = ["propext", "propext"]
+        for invalid in (dict(self.sample(), issues=["Lean failed"]),
+                        dict(self.sample(), allowed_axioms=["unknown"]),
+                        dict(self.sample(), claims={"demo": ""}), broken, duplicate):
+            with self.subTest(receipt=invalid), self.assertRaises(ValueError):
+                compare(self.sample(), invalid)
+
 
 class CommandTests(unittest.TestCase):
     def invoke(self, *args):
@@ -98,6 +110,16 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertFalse(result.stdout)
         self.assertIn(b"usage:", result.stderr)
+
+    def test_reject_bad_baseline_before_invoking_lean(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "baseline.json"
+            path.write_text('{"ok":true,"issues":["rejected"]}', encoding="utf-8")
+            failure = self.invoke(HERE / "A268965.lean", "A268965.initials", "--json",
+                                  "--lean", Path(tmp) / "missing", "--baseline", path)
+            self.assertEqual(failure.returncode, 2)
+            self.assertIn("baseline", json.loads(failure.stdout)["error"])
+            self.assertFalse(failure.stderr)
 
     def test_cli_baseline_roundtrip(self):
         with tempfile.TemporaryDirectory() as tmp:
