@@ -263,6 +263,7 @@ theorem demo : True := True.intro"""
         self.assertEqual(set(result["declarations"]), {
             "A268965.positiveRows", "A268965.initials",
             "A268965.recurrence", "A268965.generatingCoefficients",
+            "A268965.partition", "A268965.zeroHits", "A268965.oneHit",
         })
 
 
@@ -284,6 +285,23 @@ class ModelTests(unittest.TestCase):
                 accepted += (horizontal + diagonal <= 1)
             self.assertEqual(accepted, expected)
             self.assertEqual(accepted, 4**(n-1) * (6*n+3))
+
+    def test_exact_hit_partition(self):
+        # A separate path enumeration includes the empty grid, which has
+        # no edges and belongs to the zero-hit class.
+        for n in range(6):
+            counts = [0, 0]
+            for path in itertools.product(range(3), repeat=2*n):
+                hits = sum(a + b == 2 for a, b in zip(path, path[1:]))
+                if hits <= 1:
+                    counts[hits] += 1
+            with self.subTest(rows=n):
+                if n == 0:
+                    self.assertEqual(counts, [1, 0])
+                else:
+                    self.assertEqual(counts[0], 3 * 2**(2*n-1))
+                    self.assertEqual(counts[1], 3 * (2*n-1) * 2**(2*n-2))
+                    self.assertEqual(sum(counts), 4**(n-1) * (6*n+3))
 
 
 if __name__ == "__main__":

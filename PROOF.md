@@ -32,6 +32,9 @@ Adding yields $a(n)=4^{n-1}(6n+3)$ for $n\ge 1$.
 | Declaration | Statement |
 | --- | --- |
 | `positiveRows` | The conjectured formula for every positive height |
+| `partition` | Every accepted grid has either zero hits or exactly one, including at height zero. |
+| `zeroHits` | At height $m+1$, exactly $6\cdot4^m$ grids have no hits. |
+| `oneHit` | At height $m+1$, exactly $(6m+3)4^m$ grids have one hit. |
 | `initials` | $a(1)=9$ and $a(2)=60$ |
 | `recurrence` | $a(k+3)+16a(k+1)=8a(k+2)$ for $k\ge 0$ |
 | `generatingCoefficients` | Every coefficient of $(1-4x)^2 A(x)$ agrees with $9x-12x^2$ |
@@ -40,7 +43,17 @@ For $A(x)=\sum_{n\ge1}a(n)x^n$, multiplication by $x$ shifts the coefficient seq
 
 ## Independent check
 
-`python -B -m unittest -v` also enumerates all 66,429 grids for heights 1 through 5 using explicit coordinate pairs, obtaining 9, 60, 336, 1728 and 8448. This checks the interpretation on small inputs. The Lean theorem covers all positive heights.
+For two rows, 24 grids have no hits and 36 have one. To reproduce this split
+in Lean, append the following checks after the namespace closes.
+
+```lean
+example : A268965.exactHits 2 0 = 24 := by rw [A268965.zeroHits 1]
+example : A268965.exactHits 2 1 = 36 := by rw [A268965.oneHit 1]
+```
+
+The two cases are disjoint by their indicators. The finite sum distributes over their pointwise sum by `sumGrids_add`. The zero-hit proof spends the hit budget before reading the grid. The one-hit proof uses the partition and the closed form, without assuming the path formula.
+
+`python -B -m unittest -v` enumerates all 66,429 grids for heights 1 through 5 using explicit coordinate pairs, obtaining 9, 60, 336, 1728 and 8448. A separate path enumeration checks both classes for heights 0 through 5. The Lean formulas cover all positive heights.
 
 ## 中文推导
 

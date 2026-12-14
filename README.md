@@ -19,7 +19,7 @@ python lean_receipt.py A268965.lean --contracts contracts.json --json > receipt.
 python -B -m unittest -v
 ```
 
-The example verifies the first two counts, a closed form for every positive height, a second-order recurrence, and every coefficient of the generating function identity. Its allowed dependencies are `Classical.choice`, `Quot.sound` and `propext`.
+Seven pinned declarations cover the first two counts, a closed form for every positive height, a second-order recurrence, every coefficient of the generating function identity and the partition into zero-hit and one-hit grids. For two rows the total of 60 splits into 24 and 36. The proof uses only `Classical.choice`, `Quot.sound` and `propext` as axioms.
 
 ## Use it on your code
 

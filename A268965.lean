@@ -92,6 +92,50 @@ theorem positiveRows (n : Nat) (h : 0 < n) :
   | zero => omega
   | succ k => exact closedForm k
 
+-- Check the two cases of the path argument directly on the grid model.
+def exactHits (n k : Nat) : Nat :=
+  sumGrids n fun g => if hits none g = k then 1 else 0
+
+theorem sumGrids_add (n : Nat) (f g : Grid n → Nat) :
+    sumGrids n (fun grid => f grid + g grid) = sumGrids n f + sumGrids n g := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    simp only [sumGrids, ih, sum3]
+    omega
+
+theorem partition (n : Nat) :
+    count n = exactHits n 0 + exactHits n 1 := by
+  unfold count exactHits
+  rw [← sumGrids_add]
+  apply congrArg (sumGrids n)
+  funext g
+  match hits none g with
+  | 0 => rfl
+  | 1 => rfl
+  | _+2 => rfl
+
+-- Pretend a prefix has consumed the one available hit. A grid can now
+-- extend it only if none of its own edges is a hit.
+theorem zeroHits (n : Nat) : exactHits (n+1) 0 = 4^n * 6 := by
+  have start : exactHits (n+1) 0 = ways (n+1) none 1 := by
+    unfold exactHits ways
+    apply congrArg (sumGrids (n+1))
+    funext g
+    have same : 1 + hits none g ≤ 1 ↔ hits none g = 0 := by omega
+    simp only [same]
+  have h1 := (continuations n).1
+  have h2 (d : Digit) := over n (some d) 2 (by decide)
+  rw [start, step]
+  simp [sum3, incoming, hit, value, h1, h2]
+  omega
+
+theorem oneHit (n : Nat) : exactHits (n+1) 1 = 4^n * (6*n+3) := by
+  have h := partition (n+1)
+  rw [closedForm, zeroHits, Nat.mul_add 6 n 1, Nat.mul_one] at h
+  simp only [Nat.mul_add] at h ⊢
+  omega
+
 -- Coefficient form of the conjectured generating function.
 -- The constant term is omitted (OEIS starts at row count 1).
 -- (1 - 8x + 16x²) A(x) = 9x - 12x².
@@ -144,3 +188,6 @@ end A268965
 #print axioms A268965.positiveRows
 #print axioms A268965.recurrence
 #print axioms A268965.generatingCoefficients
+#print axioms A268965.partition
+#print axioms A268965.zeroHits
+#print axioms A268965.oneHit

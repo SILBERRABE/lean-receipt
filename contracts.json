@@ -2,5 +2,8 @@
   "A268965.positiveRows": "∀ n : Nat, 0 < n → A268965.count n = 4^(n-1) * (6*n+3)",
   "A268965.initials": "A268965.count 1 = 9 ∧ A268965.count 2 = 60",
   "A268965.recurrence": "∀ k : Nat, A268965.count (k+3) + 16 * A268965.count (k+1) = 8 * A268965.count (k+2)",
-  "A268965.generatingCoefficients": "∀ i : Nat, A268965.denominatorTimes A268965.coefficient i = A268965.numerator i"
+  "A268965.generatingCoefficients": "∀ i : Nat, A268965.denominatorTimes A268965.coefficient i = A268965.numerator i",
+  "A268965.partition": "∀ n : Nat, A268965.count n = A268965.exactHits n 0 + A268965.exactHits n 1",
+  "A268965.zeroHits": "∀ n : Nat, A268965.exactHits (n+1) 0 = 4^n * 6",
+  "A268965.oneHit": "∀ n : Nat, A268965.exactHits (n+1) 1 = 4^n * (6*n+3)"
 }

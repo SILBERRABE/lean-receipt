@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Prove the zero-hit and one-hit formulas separately and check their sum.
+  The example gains three contracts while retaining its four earlier ones.
 - Return exit code 2 for out-of-range timeouts, including valid JSON in
   machine-readable mode. Timeout messages identify which compiler phase expired.
 - Keep the baseline's axiom restrictions for new declarations too. Recheck
