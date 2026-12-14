@@ -96,22 +96,28 @@ def inspect_output(output, probes, allowed):
     return results, issues, warnings
 
 
-def check(path, claims, lean="lean", timeout=60, strict=False):
+def check(path, claims, lean="lean", timeout=60, strict=False, *, baseline=None):
+    allowed = set() if strict else STANDARD.copy()
+    if baseline is not None:
+        validate_baseline(baseline)
+        allowed.intersection_update(baseline["allowed_axioms"])
     original = Path(path).read_bytes()
     program, probes = instrument(original.decode("utf-8-sig"), claims)
     version = subprocess.run([lean, "--version"], capture_output=True, timeout=timeout,
                              check=True).stdout.decode().strip()
     run = subprocess.run([lean, "--json", "--stdin"], input=program,
                          capture_output=True, timeout=timeout)
-    allowed = set() if strict else STANDARD
     results, issues, warnings = inspect_output(run.stdout, probes, allowed)
     if run.returncode:
         issues.append(f"Lean exited with status {run.returncode}")
     if run.stderr.strip():
         issues.append(run.stderr.decode(errors="replace").strip())
-    return {"ok": not issues, "lean": version, "source_sha256": digest(original),
-            "checked_input_sha256": digest(program), "allowed_axioms": sorted(allowed),
-            "claims": claims, "declarations": results, "issues": issues, "warnings": warnings}
+    report = {"lean": version, "source_sha256": digest(original),
+              "checked_input_sha256": digest(program), "allowed_axioms": sorted(allowed),
+              "claims": claims, "declarations": results, "issues": issues, "warnings": warnings}
+    if baseline is not None:
+        issues.extend(_changes(report, baseline))
+    return {"ok": not issues, **report}
 
 
 def unique_claims(pairs):
@@ -162,7 +168,13 @@ def validate_baseline(baseline):
 def compare(current, baseline):
     """Preserve reviewed obligations while allowing proof refactors."""
     validate_baseline(baseline)
+    return _changes(current, baseline)
+
+
+def _changes(current, baseline):
     changes = []
+    if set(current["allowed_axioms"]) - set(baseline["allowed_axioms"]):
+        changes.append("axiom policy widened")
     for name, old in baseline["declarations"].items():
         claim = baseline["claims"][name]
         if name not in current["claims"]:
@@ -215,15 +227,15 @@ def main(argv=None):
         claims = (json.loads(args.contracts.read_text(encoding="utf-8-sig"),
                              object_pairs_hook=unique_claims)
                   if args.contracts else dict.fromkeys(args.names))
+        previous = None
         if args.baseline:
             data = args.baseline.read_bytes()
             previous = json.loads(data.decode("utf-8-sig"), object_pairs_hook=reject_duplicates)
-            validate_baseline(previous)
-        result = check(args.file, claims, args.lean, args.timeout, args.strict)
+            if previous is None:
+                raise ValueError("baseline must be a successful receipt")
+        result = check(args.file, claims, args.lean, args.timeout, args.strict, baseline=previous)
         if args.baseline:
             result["baseline_sha256"] = digest(data)
-            result["issues"].extend(compare(result, previous))
-            result["ok"] = not result["issues"]
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         failure = {"ok": False, "error": str(exc)}
         print(json.dumps(failure) if args.json else f"ERROR {exc}", file=sys.stderr if not args.json else sys.stdout)

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the baseline's axiom restrictions for new declarations too. Recheck
+  any additions made against a strict receipt without repeating `--strict`.
 - Reject inconsistent success receipts before invoking Lean. Older checks
   could accept a baseline with recorded failures or axioms outside its own
   policy. Regenerate any edited or incomplete baseline from reviewed source.

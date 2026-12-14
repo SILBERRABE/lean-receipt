@@ -69,6 +69,11 @@ class BaselineTests(unittest.TestCase):
         current["declarations"]["demo"]["type"] = "demo : False → True"
         self.assertIn("type changed", compare(current, self.sample())[0])
 
+    def test_comparison_flags_policy_downgrade(self):
+        strict = dict(self.sample(), allowed_axioms=[])
+        self.assertIn("axiom policy widened", compare(self.sample(), strict))
+        self.assertEqual(compare(strict, self.sample()), [])
+
     def test_invalid_baselines(self):
         for invalid in (None, [], {"ok": True}, {"ok": False}, {"ok": 1},
                         {"ok": True, "claims": {"demo": None}, "declarations": {"demo": {}}}):
@@ -120,6 +125,10 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(failure.returncode, 2)
             self.assertIn("baseline", json.loads(failure.stdout)["error"])
             self.assertFalse(failure.stderr)
+            path.write_text("null", encoding="utf-8")
+            failure = self.invoke(HERE / "A268965.lean", "A268965.initials", "--json",
+                                  "--baseline", path)
+            self.assertEqual(failure.returncode, 2)
 
     def test_cli_baseline_roundtrip(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -136,6 +145,32 @@ class CommandTests(unittest.TestCase):
             changed = self.invoke(src, "demo", "--json", "--baseline", old)
             self.assertEqual(changed.returncode, 1)
             self.assertIn("type changed", json.loads(changed.stdout)["issues"][0])
+
+    def test_strict_baseline_covers_new_declarations(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, old = Path(tmp) / "Proof.lean", Path(tmp) / "strict.json"
+            src.write_text("theorem demo : True := trivial\n"
+                           "theorem extra (P Q : Prop) (h : P ↔ Q) : P = Q := propext h",
+                           encoding="utf-8")
+            seed = self.invoke(src, "demo", "--json", "--strict")
+            self.assertEqual(seed.returncode, 0)
+            old.write_bytes(seed.stdout)
+
+            repeated = self.invoke(src, "demo", "--json", "--baseline", old)
+            self.assertEqual(repeated.returncode, 0)
+            self.assertEqual(json.loads(repeated.stdout)["allowed_axioms"], [])
+            added = self.invoke(src, "demo", "extra", "--json", "--baseline", old)
+            self.assertEqual(added.returncode, 1)
+            self.assertIn("extra: disallowed axioms: propext", json.loads(added.stdout)["issues"])
+
+    def test_strict_flag_can_narrow_a_standard_baseline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, old = Path(tmp) / "Proof.lean", Path(tmp) / "normal.json"
+            src.write_text("theorem demo : True := trivial", encoding="utf-8")
+            old.write_bytes(self.invoke(src, "demo", "--json").stdout)
+            narrowed = self.invoke(src, "demo", "--json", "--baseline", old, "--strict")
+            self.assertEqual(narrowed.returncode, 0)
+            self.assertEqual(json.loads(narrowed.stdout)["allowed_axioms"], [])
 
 
 class IntegrationTests(unittest.TestCase):

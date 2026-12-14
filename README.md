@@ -63,7 +63,11 @@ python lean_receipt.py A268965.lean --contracts contracts.json --json > reviewed
 python lean_receipt.py A268965.lean --contracts contracts.json --baseline reviewed.json
 ```
 
-Each previous check must remain present with the same contract text and printed type. Adding an axiom fails even if it is on the standard allowlist. New declarations and smaller dependency sets are welcome. Use the same Lean version and pretty-print options on both sides. Renamed binders and formatting changes can trigger a review. The baseline records what was checked previously and must itself come from a trusted source.
+Each previous check must remain present with the same contract text and printed type. Adding an axiom fails even if it is on the standard allowlist. New declarations and smaller dependency sets are welcome.
+
+The baseline's axiom policy applies to **all** checks, including newly added names. A receipt created with `--strict` keeps later checks at zero axioms even if you omit that flag. Adding `--strict` can narrow a standard policy. The report's `allowed_axioms` lists the effective policy.
+
+Use the same Lean version and pretty-print options on both sides. Renamed binders and formatting changes can trigger a review. The baseline records what was checked previously and must itself come from a trusted source.
 
 ## What the receipt covers
 
