@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from lean_receipt import (check, compare, inspect_output, instrument, messages,
                           parse_axioms, reject_duplicates, unique_claims)
@@ -109,6 +110,22 @@ class CommandTests(unittest.TestCase):
                 data = json.loads(result.stdout)
                 self.assertIs(data["ok"], False)
                 self.assertTrue(data["error"])
+
+    def test_excessive_timeout_is_a_json_input_error(self):
+        run = self.invoke(HERE / "A268965.lean", "A268965.initials", "--json",
+                          "--timeout", "9" * 100)
+        self.assertEqual(run.returncode, 2)
+        self.assertFalse(run.stderr)
+        self.assertIn("timeout", json.loads(run.stdout)["error"])
+
+    def test_timeout_identifies_the_compiler_phase(self):
+        version = subprocess.CompletedProcess(["lean"], 0, stdout=b"Lean 4")
+        for phase, results in (("version", []), ("proof", [version])):
+            timeout = subprocess.TimeoutExpired("lean", 2)
+            with self.subTest(phase=phase), patch("lean_receipt.subprocess.run",
+                                                side_effect=[*results, timeout]):
+                with self.assertRaisesRegex(TimeoutError, phase + ".*2 seconds"):
+                    check(HERE / "A268965.lean", {"A268965.initials": None}, timeout=2)
 
     def test_plain_usage_stays_on_stderr(self):
         result = self.invoke("Demo.lean")

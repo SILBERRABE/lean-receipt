@@ -49,7 +49,7 @@ The first command requires the stated type and zero axioms. Try changing the the
 | `--baseline FILE` | Compare the current checks against an earlier successful JSON receipt. |
 | `--json` | Include SHA-256 of the source bytes and of the generated checker input. |
 | `--lean PATH` | Select an installed Lean executable. |
-| `--timeout N` | Limit each compiler process to N seconds, default 60. |
+| `--timeout N` | Give the version query and proof check N seconds each, default 60. Run `--help` for the supported range. |
 
 Exit status **0** means the policy passed. **1** means rejection, including compilation failure, missing responses, a reported `sorry` warning anywhere in the file, or an unexpected axiom in a checked declaration. **2** means input, tool, timeout or protocol error. With `--json`, even argument errors produce one object on stdout with `ok: false` and an `error` message.
 

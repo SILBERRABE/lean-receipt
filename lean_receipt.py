@@ -8,8 +8,11 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import threading
 
 STANDARD = {"propext", "Classical.choice", "Quot.sound"}
+# Python may use a thread wait or a poll timeout in signed milliseconds.
+MAX_TIMEOUT = min(int(threading.TIMEOUT_MAX), (2**31 - 1) // 1000)
 # Keep generated probes to simple dotted identifiers. Lean makes the final
 # decision about which letters and numeral suffixes its lexer accepts.
 SEGMENT = re.compile(r"[^\W\d][\w']*")
@@ -96,17 +99,27 @@ def inspect_output(output, probes, allowed):
     return results, issues, warnings
 
 
+def run_lean(lean, timeout, *, program=None):
+    phase = "version check" if program is None else "proof check"
+    args = ["--version"] if program is None else ["--json", "--stdin"]
+    try:
+        return subprocess.run([lean, *args], input=program, capture_output=True,
+                              timeout=timeout, check=program is None)
+    except subprocess.TimeoutExpired as exc:
+        raise TimeoutError(f"Lean {phase} timed out after {timeout} seconds") from exc
+
+
 def check(path, claims, lean="lean", timeout=60, strict=False, *, baseline=None):
+    if not 1 <= timeout <= MAX_TIMEOUT:
+        raise ValueError(f"--timeout must be between 1 and {MAX_TIMEOUT} seconds")
     allowed = set() if strict else STANDARD.copy()
     if baseline is not None:
         validate_baseline(baseline)
         allowed.intersection_update(baseline["allowed_axioms"])
     original = Path(path).read_bytes()
     program, probes = instrument(original.decode("utf-8-sig"), claims)
-    version = subprocess.run([lean, "--version"], capture_output=True, timeout=timeout,
-                             check=True).stdout.decode().strip()
-    run = subprocess.run([lean, "--json", "--stdin"], input=program,
-                         capture_output=True, timeout=timeout)
+    version = run_lean(lean, timeout).stdout.decode().strip()
+    run = run_lean(lean, timeout, program=program)
     results, issues, warnings = inspect_output(run.stdout, probes, allowed)
     if run.returncode:
         issues.append(f"Lean exited with status {run.returncode}")
@@ -217,10 +230,9 @@ def main(argv=None):
     parser.add_argument("--strict", action="store_true", help="require zero axioms")
     parser.add_argument("--json", action="store_true", help="emit a machine-readable receipt")
     parser.add_argument("--lean", default="lean", help="path to the Lean executable")
-    parser.add_argument("--timeout", type=int, default=60, help="seconds per Lean invocation")
+    parser.add_argument("--timeout", type=int, default=60,
+                        help=f"seconds per Lean invocation (1..{MAX_TIMEOUT}, default 60)")
     args = parser.parse_args(argv)
-    if args.timeout < 1:
-        parser.error("--timeout must be a positive integer")
     if bool(args.contracts) == bool(args.names):
         parser.error("supply declarations or --contracts, exclusively")
     try:

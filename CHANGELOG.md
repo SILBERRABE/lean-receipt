@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Return exit code 2 for out-of-range timeouts, including valid JSON in
+  machine-readable mode. Timeout messages identify which compiler phase expired.
 - Keep the baseline's axiom restrictions for new declarations too. Recheck
   any additions made against a strict receipt without repeating `--strict`.
 - Reject inconsistent success receipts before invoking Lean. Older checks
